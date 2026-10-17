@@ -28,17 +28,133 @@ document.addEventListener('DOMContentLoaded', () => {
     const calcResultLine = document.getElementById('calc-result-line');
     const calcResultValue = document.getElementById('calc-result-value');
 
+    // Nút "Ra kết quả ngay" ở trên cùng khi đang quay số hồi hộp
+    const suspenseSkipBar = document.getElementById('suspense-skip-bar');
+    const btnSkipSuspense = document.getElementById('btn-skip-suspense');
+
+    // Khối ghi chú & tuỳ chọn chế độ hiện điểm (Lưu tự động trên máy)
+    const modePreferenceCard = document.getElementById('mode-preference-card');
+    const btnCloseModePref = document.getElementById('btn-close-mode-pref');
+    const btnPrefInstant = document.getElementById('btn-pref-instant');
+    const btnPrefSuspense = document.getElementById('btn-pref-suspense');
+    const modePrefStatus = document.getElementById('mode-pref-status');
+    const modePrefStatusText = document.getElementById('mode-pref-status-text');
+
     const chibiNormal = document.getElementById('chibi-normal');
 
-    // Chế độ hiện điểm: 'instant' (ra liền) hoặc 'suspense' (quay số hồi hộp)
-    const savedMode = localStorage.getItem('reveal-mode');
-    if (savedMode) {
-        const saved = document.querySelector(`input[name="reveal-mode"][value="${savedMode}"]`);
-        if (saved) saved.checked = true;
+    const KEY_MODE_DISMISSED = 'mode-pref-dismissed';
+
+    // Kiểm tra xem máy này đã từng chọn hoặc đóng thông báo chưa (chỉ hiện 1 lần duy nhất)
+    function isModePrefDismissed() {
+        try {
+            return localStorage.getItem(KEY_MODE_DISMISSED) === '1';
+        } catch (e) {
+            return false;
+        }
     }
+
+    let dismissTimer = null;
+    function dismissModePreference(delayMs = 0) {
+        try {
+            localStorage.setItem(KEY_MODE_DISMISSED, '1');
+        } catch (e) {}
+
+        if (!modePreferenceCard) return;
+        if (dismissTimer) clearTimeout(dismissTimer);
+
+        if (delayMs > 0) {
+            dismissTimer = setTimeout(() => {
+                modePreferenceCard.classList.add('mode-pref-dismissing');
+                setTimeout(() => {
+                    modePreferenceCard.hidden = true;
+                    modePreferenceCard.classList.remove('mode-pref-dismissing');
+                }, 350);
+            }, delayMs);
+        } else {
+            modePreferenceCard.classList.add('mode-pref-dismissing');
+            setTimeout(() => {
+                modePreferenceCard.hidden = true;
+                modePreferenceCard.classList.remove('mode-pref-dismissing');
+            }, 350);
+        }
+    }
+
+    // Quản lý chế độ hiện điểm: 'instant' (ra liền) hoặc 'suspense' (quay số hồi hộp)
+    function getRevealMode() {
+        return localStorage.getItem('reveal-mode') || 'suspense';
+    }
+
+    function updateModeUI(mode, showNotice = false, customNotice = null) {
+        // Cập nhật radio trong modal tuỳ chỉnh
+        const radio = document.querySelector(`input[name="reveal-mode"][value="${mode}"]`);
+        if (radio) radio.checked = true;
+
+        // Cập nhật các nút pill ở khối tuỳ chọn dưới kết quả
+        if (btnPrefInstant && btnPrefSuspense) {
+            btnPrefInstant.classList.toggle('active', mode === 'instant');
+            btnPrefSuspense.classList.toggle('active', mode === 'suspense');
+        }
+
+        // Hiện thông báo trạng thái nếu có yêu cầu
+        if (showNotice && modePrefStatus && modePrefStatusText) {
+            modePrefStatusText.textContent = customNotice || (mode === 'instant'
+                ? 'Đã lưu: Các lần tính sau sẽ ra kết quả ngay ⚡'
+                : 'Đã lưu: Các lần tính sau sẽ có hiệu ứng hồi hộp 🥁');
+            modePrefStatus.hidden = false;
+            modePrefStatus.classList.remove('status-pop');
+            void modePrefStatus.offsetWidth;
+            modePrefStatus.classList.add('status-pop');
+        }
+    }
+
+    function setRevealMode(mode, showNotice = false, customNotice = null) {
+        try {
+            localStorage.setItem('reveal-mode', mode);
+        } catch (e) {}
+        updateModeUI(mode, showNotice, customNotice);
+    }
+
+    // Khởi tạo chế độ đã lưu
+    updateModeUI(getRevealMode(), false);
+
+    // Bắt sự kiện đổi chế độ trong modal tuỳ chỉnh
     document.querySelectorAll('input[name="reveal-mode"]').forEach((radio) => {
-        radio.addEventListener('change', () => localStorage.setItem('reveal-mode', radio.value));
+        radio.addEventListener('change', () => {
+            setRevealMode(radio.value, true);
+            dismissModePreference(0);
+        });
     });
+
+    // Bắt sự kiện bấm trực tiếp pill buttons ở dưới kết quả: chọn 1 lần là lưu và ẩn đi, không làm xấu UI
+    if (btnPrefInstant) {
+        btnPrefInstant.addEventListener('click', () => {
+            setRevealMode('instant', true);
+            dismissModePreference(1600);
+        });
+    }
+    if (btnPrefSuspense) {
+        btnPrefSuspense.addEventListener('click', () => {
+            setRevealMode('suspense', true);
+            dismissModePreference(1600);
+        });
+    }
+
+    // Nút đóng thông báo nếu người dùng muốn tắt ngay
+    if (btnCloseModePref) {
+        btnCloseModePref.addEventListener('click', () => {
+            dismissModePreference(0);
+        });
+    }
+
+    // Hành động bỏ qua hoạt hoạ khi người dùng bấm "Ra kết quả ngay"
+    let currentSkipAction = null;
+    if (btnSkipSuspense) {
+        btnSkipSuspense.addEventListener('click', () => {
+            if (typeof currentSkipAction === 'function') {
+                currentSkipAction();
+            }
+        });
+    }
 
     // Mỗi lần bấm tính là một lượt hiện điểm mới -> lượt cũ đang chạy dở thì bỏ
     let revealToken = 0;
@@ -437,6 +553,9 @@ document.addEventListener('DOMContentLoaded', () => {
             && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         // Dọn tàn dư của lượt trước (bấm tính lại giữa chừng / đổi chế độ khi số còn đang bay)
+        currentSkipAction = null;
+        if (suspenseSkipBar) suspenseSkipBar.hidden = true;
+        if (modePreferenceCard) modePreferenceCard.hidden = true;
         resetStage();
         clearStageFx();
         document.querySelectorAll('.fly-token').forEach((el) => el.remove());
@@ -448,6 +567,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Phần chốt hạ: điểm chữ, lời nhắn, xếp loại, mốc kế tiếp và hiệu ứng ăn mừng
         const finishReveal = () => {
+            currentSkipAction = null;
+            if (suspenseSkipBar) suspenseSkipBar.hidden = true;
+            if (modePreferenceCard) modePreferenceCard.hidden = isModePrefDismissed();
+
             resLetter.textContent = letterGrade;
             resMessage.innerHTML = `<span>💌</span> ${message}`;
             resMessage.style.color = '#ff3e6c';
@@ -518,13 +641,60 @@ document.addEventListener('DOMContentLoaded', () => {
             mainResultCard.classList.remove('glow', 'shake');
             mainResultCard.classList.add('suspense-pulse');
 
+            // Hiện nút "Ra kết quả ngay" ở trên cùng (không che animation)
+            if (suspenseSkipBar) suspenseSkipBar.hidden = false;
+
+            // Thiết lập hàm bỏ qua nếu người dùng bấm nút "Ra kết quả ngay"
+            currentSkipAction = () => {
+                if (token !== revealToken) return;
+                // Huỷ lượt chạy hồi hộp hiện tại
+                revealToken++;
+                currentSkipAction = null;
+                resetStage();
+                clearStageFx();
+                if (suspenseSkipBar) suspenseSkipBar.hidden = true;
+                document.querySelectorAll('.fly-token').forEach((el) => el.remove());
+                [resScore10, resScore4, resLetter].forEach((el) => el.classList.remove('awaiting-value', 'just-copied', 'value-pulse'));
+                mainResultCard.classList.remove('suspense-pulse', 'suspense-rush');
+
+                // Điền thẳng kết quả thật
+                resScore10.textContent = score10.toFixed(2);
+                resScore4.textContent = score4.toFixed(2);
+                resLetter.textContent = letterGrade;
+
+                finishReveal();
+
+                // Cuộn mượt hiển thị trọn vẹn kết quả
+                requestAnimationFrame(() => {
+                    resultsWrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+
+                // Nhấn mạnh khối tuỳ chọn bên dưới & hướng dẫn người dùng (chỉ hiện nếu máy chưa từng chọn)
+                if (modePreferenceCard && !isModePrefDismissed()) {
+                    modePreferenceCard.hidden = false;
+                    modePreferenceCard.classList.remove('mode-pref-highlight');
+                    void modePreferenceCard.offsetWidth;
+                    modePreferenceCard.classList.add('mode-pref-highlight');
+                    if (modePrefStatus && modePrefStatusText) {
+                        modePrefStatusText.textContent = '⚡ Bạn vừa xem nhanh kết quả! Để lần sau tự động ra liền mà không cần chọn lại, hãy bấm nút "Ra kết quả ngay" bên dưới nha.';
+                        modePrefStatus.hidden = false;
+                        modePrefStatus.classList.remove('status-pop');
+                        void modePrefStatus.offsetWidth;
+                        modePrefStatus.classList.add('status-pop');
+                    }
+                }
+            };
+
             runFormulaShow(x, y, score10, score4, letterGrade, token, () => {
+                currentSkipAction = null;
+                if (suspenseSkipBar) suspenseSkipBar.hidden = true;
                 // Lưới an toàn: vòng quay bị ngắt giữa chừng (đổi tab, rAF bị treo) thì chốt lại số
                 if (resScore10.textContent !== score10.toFixed(2)) resScore10.textContent = score10.toFixed(2);
                 if (resScore4.textContent !== score4.toFixed(2)) resScore4.textContent = score4.toFixed(2);
                 finishReveal();
             });
         } else {
+            if (suspenseSkipBar) suspenseSkipBar.hidden = true;
             animateValue(resScore10, 0, score10, 800, true, token);
             animateValue(resScore4, 0, score4, 800, true, token);
             finishReveal();
@@ -624,6 +794,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function showError(errText) {
         // Huỷ lượt hiện điểm đang chạy dở (nếu có) rồi mới ghi đè kết quả
         revealToken++;
+        currentSkipAction = null;
+        if (suspenseSkipBar) suspenseSkipBar.hidden = true;
+        if (modePreferenceCard) modePreferenceCard.hidden = true;
         resetStage();
         clearStageFx();
         document.querySelectorAll('.fly-token').forEach((el) => el.remove());

@@ -115,6 +115,16 @@
             <!-- Khu vực kết quả (ẩn/hiển thị trượt xuống) -->
             <section class="results-wrapper" id="results-wrapper">
                 <div class="results-container">
+                    <!-- Nút "Ra kết quả ngay" hiển thị ở trên cùng khi đang quay số hồi hộp (không che animation) -->
+                    <div class="suspense-skip-bar" id="suspense-skip-bar" hidden>
+                        <button type="button" class="btn-skip-suspense" id="btn-skip-suspense"
+                            title="Bỏ qua chờ đợi, xem kết quả ngay" aria-label="Ra kết quả ngay">
+                            <span class="skip-icon">⚡</span>
+                            <span class="skip-text">Ra kết quả ngay</span>
+                            <span class="skip-tag">Bỏ qua chờ</span>
+                        </button>
+                    </div>
+
                     <!-- Sân khấu công thức: chỉ hiện lúc đang chạy hoạt hoạ chế độ hồi hộp -->
                     <div class="calc-stage" id="calc-stage" hidden>
                         <div class="calc-stage-title">🧮 Đang áp công thức UMP...</div>
@@ -155,6 +165,34 @@
                             <h3 class="sub-card-title">ĐIỂM CHỮ</h3>
                             <div class="sub-card-value" id="res-letter">-</div>
                             <div class="sub-card-desc" id="res-grade">Xếp loại: -</div>
+                        </div>
+                    </div>
+
+                    <!-- Khối ghi chú & tuỳ chọn chế độ hiện điểm (Lưu tự động trên máy) -->
+                    <div class="mode-preference-card" id="mode-preference-card" hidden>
+                        <button type="button" class="btn-close-mode-pref" id="btn-close-mode-pref"
+                            aria-label="Đóng thông báo" title="Đóng thông báo">&times;</button>
+                        <div class="mode-pref-header">
+                            <span class="mode-pref-sparkle">💡</span>
+                            <div class="mode-pref-text">
+                                Bạn có thể thoải mái chọn chế độ <strong>tính ra kết quả ngay</strong> hoặc <strong>có hiệu ứng hồi hộp</strong>. Chỉ cần 1 lần thay đổi thì sẽ được lưu trên máy bạn mà không cần phải chọn lại nha!
+                            </div>
+                        </div>
+                        <div class="mode-pref-selector" role="radiogroup" aria-label="Tùy chọn kiểu hiển thị kết quả">
+                            <button type="button" class="btn-pref-pill" data-mode="instant" id="btn-pref-instant"
+                                title="Tính và hiện kết quả ngay lập tức">
+                                <span class="pref-pill-icon">⚡</span>
+                                <span class="pref-pill-label">Ra kết quả ngay</span>
+                            </button>
+                            <button type="button" class="btn-pref-pill" data-mode="suspense" id="btn-pref-suspense"
+                                title="Hiệu ứng bấm máy và quay số hồi hộp">
+                                <span class="pref-pill-icon">🥁</span>
+                                <span class="pref-pill-label">Hiệu ứng hồi hộp</span>
+                            </button>
+                        </div>
+                        <div class="mode-pref-status" id="mode-pref-status" hidden aria-live="polite">
+                            <span class="status-icon">✓</span>
+                            <span class="status-text" id="mode-pref-status-text">Đã lưu lựa chọn trên thiết bị của bạn</span>
                         </div>
                     </div>
 
