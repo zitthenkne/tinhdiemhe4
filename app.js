@@ -258,6 +258,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (e.target === modalShare) modalShare.classList.remove('active');
         });
 
+        const copyLabel = btnCopyLink.querySelector('.btn-label');
+
         btnCopyLink.addEventListener('click', async () => {
             try {
                 await navigator.clipboard.writeText(pageUrl);
@@ -266,10 +268,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 shareLink.select();
                 document.execCommand('copy');
             }
-            btnCopyLink.textContent = '✓ Đã copy';
+            copyLabel.textContent = 'Đã copy';
             btnCopyLink.classList.add('copied');
             setTimeout(() => {
-                btnCopyLink.textContent = 'Copy';
+                copyLabel.textContent = 'Copy';
                 btnCopyLink.classList.remove('copied');
             }, 1800);
         });
