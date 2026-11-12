@@ -1,3 +1,6 @@
+// Phát âm thanh (sfx.js); không có cũng không lỗi
+const sfx = (name) => { if (window.SFX) SFX.play(name); };
+
 document.addEventListener('DOMContentLoaded', () => {
     // Khởi tạo bong bóng bay lơ lửng ở hình nền
     initBackgroundBubbles();
@@ -375,6 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
         function popBubble(bubble) {
             if (bubble.classList.contains('is-popping')) return;
             freezeBubble(bubble);
+            sfx('pop');
             bubble.classList.remove('is-dragging');
             bubble.classList.add('is-popping');
             bubble.addEventListener('animationend', () => {
@@ -394,6 +398,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!bubble || bubble.classList.contains('is-popping')) return;
 
             const box = freezeBubble(bubble);
+            sfx('grab');
             bubble.classList.remove('is-free');
             bubble.classList.add('is-dragging');
 
@@ -431,6 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 // Thả tay => bong bóng bay tiếp lên trên từ chỗ mới
                 bubble.style.animation = '';
+                sfx('release');
                 bubble.classList.add('is-free');
                 // Bay hết màn hình thì thay bằng bong bóng mới
                 bubble.addEventListener('animationend', () => {
@@ -585,6 +591,8 @@ document.addEventListener('DOMContentLoaded', () => {
             mainResultCard.classList.remove('suspense-pulse', 'suspense-rush', 'glow', 'shake');
             void mainResultCard.offsetWidth; // Trigger reflow
 
+            sfx(score4 >= 3.0 ? 'cheer' : score4 >= 2.0 ? 'good' : 'sad');
+
             if (score4 >= 3.0) {
                 // Giỏi, Xuất sắc
                 mainResultCard.classList.add('glow');
@@ -615,6 +623,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (typeof confetti === 'function'
                         && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                         const r = btnExplore.getBoundingClientRect();
+                        setTimeout(() => sfx('party'), 180);
                         setTimeout(() => confetti({
                             particleCount: 36,
                             spread: 68,
@@ -634,6 +643,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (suspense) {
             // Giấu kết quả, chạy màn công thức: số nhập bay xuống -> ra hệ 10 -> tách ra hệ 4 & điểm chữ
+            sfx('drum');
             nextGoal.hidden = true;
             resGrade.textContent = 'Xếp loại: ???';
             resMessage.innerHTML = '<span>🥁</span> Khoan đã, để mình bấm máy tính cái đã nha...';
@@ -794,6 +804,7 @@ document.addEventListener('DOMContentLoaded', () => {
      * Hàm hiển thị thông báo lỗi trên card kết quả
      */
     function showError(errText) {
+        sfx('error');
         // Huỷ lượt hiện điểm đang chạy dở (nếu có) rồi mới ghi đè kết quả
         revealToken++;
         currentSkipAction = null;
@@ -908,8 +919,10 @@ document.addEventListener('DOMContentLoaded', () => {
         ghost.style.transform = `translate(-50%, -50%) translateX(${dx}px)`;
         inner.style.transform = `translateY(${dy}px) scale(0.95)`;
 
+        setTimeout(() => sfx('whoosh'), delay);
         setTimeout(() => {
             ghost.remove();
+            sfx('land');
             if (onArrive) onArrive();
         }, delay + duration);
     }
@@ -1022,6 +1035,7 @@ document.addEventListener('DOMContentLoaded', () => {
         at(filled + 560, () => {
             calcFormula.classList.add('computing');
             calcStage.classList.add('computing');
+            sfx('compute');
         });
         const computeDone = filled + 260 + COMPUTE;
         at(computeDone, () => {
@@ -1102,6 +1116,7 @@ document.addEventListener('DOMContentLoaded', () => {
             void resScore4.offsetWidth; // Reflow để đóng mộc lại được từ đầu ở lượt tính sau
             resScore4.classList.add('stamp-hit');
             mainResultCard.classList.add('stamped');
+            sfx('stamp');
 
             // Mộc nện xuống: cả khung rung một phát, màn loé trắng, rồi đèn bật lại
             document.body.classList.add('calc-lights-up', 'stamp-quake', 'stamp-flash');
@@ -1147,11 +1162,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     cell.textContent = chars[i];
                     cell.dataset.locked = '1';
                     cell.classList.add('digit-drop');
+                    if (/[0-9A-Z]/.test(chars[i])) sfx('lock');
                 } else if (shouldTick) {
                     cell.textContent = randomizeChar(chars[i]);
                 }
             });
-            if (shouldTick) lastTick = elapsed;
+            if (shouldTick) {
+                lastTick = elapsed;
+                if (cells.some((c) => !c.dataset.locked)) sfx('tick');
+            }
 
             if (cells.some((c) => !c.dataset.locked)) {
                 window.requestAnimationFrame(step);

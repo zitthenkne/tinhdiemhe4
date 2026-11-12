@@ -417,6 +417,18 @@
                         </label>
                     </div>
 
+                    <p class="share-hint" style="margin-top:18px">Âm thanh khi tương tác:</p>
+                    <div class="mode-switch" role="radiogroup" aria-label="Âm thanh">
+                        <label class="mode-option">
+                            <input type="radio" name="sfx" value="on" checked>
+                            <span>🔊 Bật</span>
+                        </label>
+                        <label class="mode-option">
+                            <input type="radio" name="sfx" value="off">
+                            <span>🔇 Tắt</span>
+                        </label>
+                    </div>
+
                     <button type="button" class="btn-tour-again" id="btn-tour-again">
                         💡 Xem lại hướng dẫn
                     </button>
@@ -447,6 +459,7 @@
     </div>
 
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script defer src="sfx.js"></script>
     <script defer src="app.js"></script>
 </body>
 
