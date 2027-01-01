@@ -14,12 +14,15 @@
 
     // Hồi âm tự sinh: nhiễu tắt dần ~2 giây, hai tai lệch nhau cho cảm giác "rộng"
     function makeReverb(c) {
-        const len = Math.floor(c.sampleRate * 2.2);
+        const len = Math.floor(c.sampleRate);
         const buf = c.createBuffer(2, len, c.sampleRate);
         for (let ch = 0; ch < 2; ch++) {
             const d = buf.getChannelData(ch);
+            let decay = 1;
+            const factor = Math.exp(Math.log(0.0001) / len);
             for (let i = 0; i < len; i++) {
-                d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+                d[i] = (Math.random() * 2 - 1) * decay;
+                decay *= factor;
             }
         }
         const conv = c.createConvolver();
@@ -53,10 +56,14 @@
             // Nhánh hồi âm
             const send = ctx.createGain();
             send.gain.value = 0.32;
-            const verb = makeReverb(ctx);
-            bus.connect(send);
-            send.connect(verb);
-            verb.connect(master);
+            const addReverb = () => {
+                const verb = makeReverb(ctx);
+                bus.connect(send);
+                send.connect(verb);
+                verb.connect(master);
+            };
+            if (window.requestIdleCallback) window.requestIdleCallback(addReverb);
+            else setTimeout(addReverb, 0);
         }
         if (ctx.state === 'suspended') ctx.resume();
         return ctx;
@@ -129,6 +136,9 @@
     const PENTA_HI = [C6, D6, E6, G6, A6];
 
     const SOUNDS = {
+        hop() {
+            tone({ f: 440, to: 660, d: 0.16, v: 0.07, a: 0.01 });
+        },
         // Bấm nút: tiếng gõ gỗ nhẹ "tok"
         click() {
             tone({ f: 560, to: 380, d: 0.09, v: 0.16, a: 0.003 });

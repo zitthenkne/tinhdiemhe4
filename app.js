@@ -1,7 +1,151 @@
 // Phát âm thanh (sfx.js); không có cũng không lỗi
 const sfx = (name) => { if (window.SFX) SFX.play(name); };
 
+function restartClass(el, cls) {
+    el.classList.remove(cls);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add(cls)));
+}
+
+let qrPromise;
+function ensureQrLib() {
+    if (window.QRCode) return Promise.resolve(true);
+    if (!qrPromise) qrPromise = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+        script.onload = () => resolve(!!window.QRCode);
+        script.onerror = () => { script.remove(); qrPromise = null; resolve(false); };
+        document.head.appendChild(script);
+    });
+    return qrPromise;
+}
+
+let confettiCleanup = () => {};
+function launchConfetti(x, y) {
+    confettiCleanup();
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '9999' });
+    document.body.appendChild(canvas);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { canvas.remove(); return; }
+    ctx.scale(dpr, dpr);
+    const colors = ['#ff8e9e', '#7db9f7', '#ffd700', '#ffffff'];
+    const particles = Array.from({ length: 45 }, () => ({
+        x: x * innerWidth, y: y * innerHeight,
+        vx: (Math.random() - 0.5) * 10, vy: -4 - Math.random() * 8,
+        color: colors[Math.floor(Math.random() * colors.length)], size: 4 + Math.random() * 5
+    }));
+    let frame, start;
+    confettiCleanup = () => { cancelAnimationFrame(frame); canvas.remove(); confettiCleanup = () => {}; };
+    function draw(now) {
+        if (!start) start = now;
+        if (now - start > 2000) { confettiCleanup(); return; }
+        ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+        particles.forEach((p) => {
+            p.x += p.vx; p.y += p.vy; p.vy += 0.16;
+            ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size * 0.6);
+        });
+        frame = requestAnimationFrame(draw);
+    }
+    frame = requestAnimationFrame(draw);
+}
+
+class MascotController {
+    constructor() {
+        this.normal = document.getElementById('chibi-normal');
+        this.result = document.getElementById('chibi-result');
+        this.sprites = [document.getElementById('chibi-normal-sprite'), document.getElementById('chibi-result-sprite')];
+        this.fxs = [document.getElementById('chibi-normal-fx'), document.getElementById('chibi-result-fx')];
+        this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+        this.sheet = 'idle'; this.frame = 0; this.timer = null; this.exciteTimer = null;
+        this.durations = {
+            idle: [420, 95, 140, 130, 360, 150, 140, 280],
+            celebrate: [110, 75, 165, 85, 110, 420, 240, 170],
+            cheer: [280, 150, 115, 155, 115, 360, 210, 220]
+        };
+        [this.normal, this.result].forEach((el, idx) => {
+            if (!el) return;
+            const hop = () => {
+                if (!this.reduced.matches) {
+                    restartClass(el, 'is-hop');
+                    this.spawnSparks(this.fxs[idx], 6);
+                }
+                sfx('hop');
+            };
+            el.addEventListener('click', hop);
+            el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hop(); } });
+        });
+        if (this.normal && !this.reduced.matches) {
+            restartClass(this.normal, 'is-entering');
+            this.normal.addEventListener('animationend', (e) => {
+                if (e.animationName === 'mascotJumpIn') this.normal.classList.remove('is-entering');
+            }, { once: true });
+            setTimeout(() => this.spawnSparks(this.fxs[0], 5), 320);
+        }
+        document.addEventListener('visibilitychange', () => this.schedule());
+        this.reduced.addEventListener('change', () => this.schedule());
+        setTimeout(() => ['assets/mascot_celebrate.webp', 'assets/mascot_cheer.webp'].forEach((src) => { const image = new Image(); image.src = src; }), 1500);
+        this.schedule();
+    }
+    spawnSparks(fxEl, count = 5) {
+        if (!fxEl || this.reduced.matches || document.hidden) return;
+        const glyphs = ['✨', '⭐', '💖', '✦'];
+        for (let i = 0; i < count; i++) {
+            const s = document.createElement('span');
+            s.className = 'chibi-spark';
+            s.textContent = glyphs[i % glyphs.length];
+            const ang = (-150 + (i * 120) / Math.max(1, count - 1)) * (Math.PI / 180);
+            const dist = 36 + Math.random() * 28;
+            s.style.setProperty('--sx', `${(Math.cos(ang) * dist).toFixed(1)}px`);
+            s.style.setProperty('--sy', `${(Math.sin(ang) * dist - 14).toFixed(1)}px`);
+            s.style.animationDelay = `${i * 35}ms`;
+            fxEl.appendChild(s);
+            s.addEventListener('animationend', () => s.remove(), { once: true });
+        }
+    }
+    excite() {
+        if (!this.normal || this.reduced.matches || this.normal.classList.contains('hide')) return;
+        this.normal.classList.add('is-excited');
+        clearTimeout(this.exciteTimer);
+        this.exciteTimer = setTimeout(() => this.normal.classList.remove('is-excited'), 450);
+    }
+    schedule() {
+        clearTimeout(this.timer);
+        const sprite = this.sheet === 'idle' ? this.sprites[0] : this.sprites[1];
+        if (!sprite) return;
+        sprite.dataset.sheet = this.sheet;
+        const f = this.reduced.matches ? (this.sheet === 'celebrate' ? 5 : 0) : this.frame;
+        sprite.style.setProperty('--fx-x', `${(f % 4) * 100 / 3}%`);
+        sprite.style.setProperty('--fx-y', `${Math.floor(f / 4) * 100}%`);
+        if (document.hidden || this.reduced.matches || window.innerWidth <= 380) return;
+        this.timer = setTimeout(() => { this.frame = (this.frame + 1) % 8; this.schedule(); }, this.durations[this.sheet][this.frame]);
+    }
+    showResult(score) {
+        this.sheet = score >= 7 ? 'celebrate' : 'cheer';
+        this.frame = 0;
+        this.schedule();
+        if (this.result && !this.reduced.matches) {
+            restartClass(this.result, 'is-entering');
+            this.result.addEventListener('animationend', (e) => {
+                if (e.animationName === 'mascotJumpIn') this.result.classList.remove('is-entering');
+            }, { once: true });
+            setTimeout(() => this.spawnSparks(this.fxs[1], 6), 340);
+        }
+    }
+    showNormal() {
+        this.sheet = 'idle';
+        this.frame = 0;
+        this.schedule();
+        if (this.normal && !this.reduced.matches) restartClass(this.normal, 'is-entering');
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+    const updateVisibility = () => document.body.classList.toggle('is-hidden', document.hidden);
+    document.addEventListener('visibilitychange', updateVisibility);
+    updateVisibility();
     // Khởi tạo bong bóng bay lơ lửng ở hình nền
     initBackgroundBubbles();
 
@@ -44,6 +188,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const modePrefStatusText = document.getElementById('mode-pref-status-text');
 
     const chibiNormal = document.getElementById('chibi-normal');
+    const mascot = new MascotController();
+    [correctInput, totalInput].forEach((inp) => {
+        if (inp) inp.addEventListener('input', () => mascot.excite());
+    });
 
     const KEY_MODE_DISMISSED = 'mode-pref-dismissed';
 
@@ -84,7 +232,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Quản lý chế độ hiện điểm: 'instant' (ra liền) hoặc 'suspense' (quay số hồi hộp)
     function getRevealMode() {
-        return localStorage.getItem('reveal-mode') || 'suspense';
+        try { return localStorage.getItem('reveal-mode') || 'suspense'; }
+        catch (e) { return 'suspense'; }
     }
 
     function updateModeUI(mode, showNotice = false, customNotice = null) {
@@ -104,9 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? 'Đã lưu: Các lần tính sau sẽ ra kết quả ngay ⚡'
                 : 'Đã lưu: Các lần tính sau sẽ có hiệu ứng hồi hộp 🥁');
             modePrefStatus.hidden = false;
-            modePrefStatus.classList.remove('status-pop');
-            void modePrefStatus.offsetWidth;
-            modePrefStatus.classList.add('status-pop');
+            restartClass(modePrefStatus, 'status-pop');
         }
     }
 
@@ -252,8 +399,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         btnShare.addEventListener('click', () => {
-            drawQR();
             modalShare.classList.add('active');
+            ensureQrLib().then((ready) => {
+                if (ready) { qrBox.textContent = ''; drawQR(); }
+                else qrBox.textContent = 'Không tải được mã QR. Bạn vẫn có thể sao chép liên kết.';
+            });
         });
 
         btnCloseShare.addEventListener('click', () => modalShare.classList.remove('active'));
@@ -327,7 +477,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const bubbleContainer = document.getElementById('bg-bubbles');
         if (!bubbleContainer) return;
 
-        const bubbleCount = 24; // Số lượng bong bóng lơ lửng
+        const bubbleCount = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0
+            : (window.matchMedia('(max-width: 768px)').matches || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ? 6 : 10);
         for (let i = 0; i < bubbleCount; i++) {
             bubbleContainer.appendChild(createBubble());
         }
@@ -391,7 +542,6 @@ document.addEventListener('DOMContentLoaded', () => {
         function blockScroll(e) {
             if (drag) e.preventDefault();
         }
-        document.addEventListener('touchmove', blockScroll, { passive: false });
 
         document.addEventListener('pointerdown', (e) => {
             const bubble = bubbleAt(e.clientX, e.clientY, e.target);
@@ -412,22 +562,34 @@ document.addEventListener('DOMContentLoaded', () => {
                 startY: e.clientY,
                 moved: false
             };
+            window.addEventListener('touchmove', blockScroll, { passive: false });
         });
 
+        let dragFrame = null;
         document.addEventListener('pointermove', (e) => {
             if (!drag) return;
             const dx = e.clientX - drag.startX;
             const dy = e.clientY - drag.startY;
             if (Math.hypot(dx, dy) > 4) drag.moved = true;
 
-            drag.bubble.style.left = `${e.clientX - drag.parent.left - drag.offsetX}px`;
-            drag.bubble.style.top = `${e.clientY - drag.parent.top - drag.offsetY}px`;
+            drag.dx = dx;
+            drag.dy = dy;
+            if (dragFrame === null) dragFrame = requestAnimationFrame(() => {
+                dragFrame = null;
+                if (drag) drag.bubble.style.transform = `translate3d(${drag.dx}px, ${drag.dy}px, 0)`;
+            });
         });
 
         function endDrag() {
             if (!drag) return;
-            const { bubble, moved } = drag;
+            const { bubble, moved, dx = 0, dy = 0 } = drag;
             drag = null;
+            window.removeEventListener('touchmove', blockScroll);
+            if (dragFrame !== null) cancelAnimationFrame(dragFrame);
+            dragFrame = null;
+            bubble.style.left = `${parseFloat(bubble.style.left) + dx}px`;
+            bubble.style.top = `${parseFloat(bubble.style.top) + dy}px`;
+            bubble.style.transform = '';
             bubble.classList.remove('is-dragging');
 
             if (!moved) {
@@ -438,11 +600,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 bubble.style.animation = '';
                 sfx('release');
                 bubble.classList.add('is-free');
-                // Bay hết màn hình thì thay bằng bong bóng mới
-                bubble.addEventListener('animationend', () => {
-                    bubble.remove();
-                    bubbleContainer.appendChild(createBubble());
-                }, { once: true });
+                // Bay hết màn hình thì thay bằng bong bóng mới (tránh gắn trùng listener)
+                if (!bubble.dataset.endBound) {
+                    bubble.dataset.endBound = '1';
+                    bubble.addEventListener('animationend', () => {
+                        bubble.remove();
+                        bubbleContainer.appendChild(createBubble());
+                    }, { once: true });
+                }
             }
         }
 
@@ -458,6 +623,7 @@ document.addEventListener('DOMContentLoaded', () => {
      * - x >= 0.6y       : Điểm = 5.0 + 12.5 * ((x - 0.6y) / y)
      */
     function calculateGPA() {
+        confettiCleanup();
         // Lấy giá trị đầu vào
         const xStr = correctInput.value.trim();
         const yStr = totalInput.value.trim();
@@ -557,6 +723,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 5. Hiển thị kết quả — 2 chế độ: ra liền hoặc quay số hồi hộp
         const token = ++revealToken;
+        mascot.showResult(score10);
         const suspense = document.querySelector('input[name="reveal-mode"]:checked').value === 'suspense'
             && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -589,17 +756,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Hiệu ứng cho card kết quả
             mainResultCard.classList.remove('suspense-pulse', 'suspense-rush', 'glow', 'shake');
-            void mainResultCard.offsetWidth; // Trigger reflow
+            mascot.showResult(score10);
 
             sfx(score4 >= 3.0 ? 'cheer' : score4 >= 2.0 ? 'good' : 'sad');
 
             if (score4 >= 3.0) {
                 // Giỏi, Xuất sắc
                 mainResultCard.classList.add('glow');
-                if (typeof confetti === 'function') {
+                if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                     // Đợi card vào xong rồi mới bắn: confetti chạy trên main thread,
                     // bắn cùng lúc là hoạt hoạ vào bị rớt frame
-                    setTimeout(triggerConfetti, 450);
+                    setTimeout(() => { if (token === revealToken) triggerConfetti(); }, 450);
                 }
             } else if (score4 < 2.0) {
                 // Yếu, Kém
@@ -615,27 +782,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 scrollCtaIntoFrame();
                 setTimeout(() => {
                     if (token !== revealToken) return;
-                    btnExplore.classList.remove('cta-arrive');
-                    void btnExplore.offsetWidth; // Reflow để lượt tính sau nhảy lại từ đầu
-                    btnExplore.classList.add('cta-arrive');
+                    restartClass(btnExplore, 'cta-arrive');
 
                     // Một nhúm pháo giấy bung ngay tại nút cho đã mắt (1 phát, không rải dài)
-                    if (typeof confetti === 'function'
-                        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                         const r = btnExplore.getBoundingClientRect();
                         setTimeout(() => sfx('party'), 180);
-                        setTimeout(() => confetti({
-                            particleCount: 36,
-                            spread: 68,
-                            startVelocity: 26,
-                            scalar: 0.75,
-                            ticks: 110,
-                            origin: {
-                                x: (r.left + r.width / 2) / window.innerWidth,
-                                y: (r.top + r.height / 2) / window.innerHeight
-                            },
-                            colors: ['#ff8e9e', '#7db9f7', '#ffd700', '#ffffff']
-                        }), 180);
+                        setTimeout(() => launchConfetti((r.left + r.width / 2) / window.innerWidth, (r.top + r.height / 2) / window.innerHeight), 180);
                     }
                 }, 420);
             }, 900);
@@ -661,6 +814,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (token !== revealToken) return;
                 // Huỷ lượt chạy hồi hộp hiện tại
                 revealToken++;
+                confettiCleanup();
                 currentSkipAction = null;
                 resetStage();
                 clearStageFx();
@@ -684,15 +838,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Nhấn mạnh khối tuỳ chọn bên dưới & hướng dẫn người dùng (chỉ hiện nếu máy chưa từng chọn)
                 if (modePreferenceCard && !isModePrefDismissed()) {
                     modePreferenceCard.hidden = false;
-                    modePreferenceCard.classList.remove('mode-pref-highlight');
-                    void modePreferenceCard.offsetWidth;
-                    modePreferenceCard.classList.add('mode-pref-highlight');
+                    restartClass(modePreferenceCard, 'mode-pref-highlight');
                     if (modePrefStatus && modePrefStatusText) {
                         modePrefStatusText.textContent = '⚡ Bạn vừa xem nhanh kết quả! Để lần sau tự động ra liền mà không cần chọn lại, hãy bấm nút "Ra kết quả ngay" bên dưới nha.';
                         modePrefStatus.hidden = false;
-                        modePrefStatus.classList.remove('status-pop');
-                        void modePrefStatus.offsetWidth;
-                        modePrefStatus.classList.add('status-pop');
+                        restartClass(modePrefStatus, 'status-pop');
                     }
                 }
             };
@@ -714,16 +864,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 6. Kích hoạt hiệu ứng mở rộng phần kết quả
         // Trigger hiệu ứng nút bấm (làm mạnh hơn trong CSS)
-        btnCalculate.classList.remove('calculated');
-        void btnCalculate.offsetWidth; // Trigger reflow
-        btnCalculate.classList.add('calculated');
+        restartClass(btnCalculate, 'calculated');
 
         // Trigger lại hiệu ứng hiện kết quả nếu đã mở sẵn
-        resultsWrapper.classList.remove('show');
-        void resultsWrapper.offsetWidth; // Trigger reflow
-        resultsWrapper.classList.add('show');
+        restartClass(resultsWrapper, 'show');
 
         // Ẩn cô bé 1 ở card tính điểm
+        chibiNormal.classList.remove('is-entering', 'is-hop', 'is-excited');
         chibiNormal.classList.add('hide');
 
         // Cuộn mượt xuống vùng kết quả (chế độ hồi hộp tự lo phần cuộn tới công thức)
@@ -804,6 +951,8 @@ document.addEventListener('DOMContentLoaded', () => {
      * Hàm hiển thị thông báo lỗi trên card kết quả
      */
     function showError(errText) {
+        confettiCleanup();
+        mascot.showNormal();
         sfx('error');
         // Huỷ lượt hiện điểm đang chạy dở (nếu có) rồi mới ghi đè kết quả
         revealToken++;
@@ -988,8 +1137,7 @@ document.addEventListener('DOMContentLoaded', () => {
         calcResultLine.hidden = true;
         calcResultValue.textContent = '0.00';
         calcFormula.innerHTML = formulaHtml(x, y);
-        void calcFormula.offsetWidth; // Reflow để nét "viết công thức" chạy lại từ đầu
-        calcFormula.classList.add('writing');
+        restartClass(calcFormula, 'writing');
         document.body.classList.add('calc-focus'); // Tắt đèn cả trang, chừa mỗi khung kết quả
         const slots = Array.from(calcFormula.querySelectorAll('.calc-slot'));
 
@@ -1113,8 +1261,7 @@ document.addEventListener('DOMContentLoaded', () => {
             mainResultCard.classList.remove('suspense-rush');
             resScore4.classList.remove('stamp-hit');
             mainResultCard.classList.remove('stamped');
-            void resScore4.offsetWidth; // Reflow để đóng mộc lại được từ đầu ở lượt tính sau
-            resScore4.classList.add('stamp-hit');
+            restartClass(resScore4, 'stamp-hit');
             mainResultCard.classList.add('stamped');
             sfx('stamp');
 
@@ -1185,29 +1332,7 @@ document.addEventListener('DOMContentLoaded', () => {
      * Hàm bắn pháo giấy (confetti)
      */
     function triggerConfetti() {
-        const duration = 2000;
-        const end = Date.now() + duration;
-
-        (function frame() {
-            confetti({
-                particleCount: 5,
-                angle: 60,
-                spread: 55,
-                origin: { x: 0, y: 0.8 },
-                colors: ['#ff8e9e', '#7db9f7', '#ffd700']
-            });
-            confetti({
-                particleCount: 5,
-                angle: 120,
-                spread: 55,
-                origin: { x: 1, y: 0.8 },
-                colors: ['#ff8e9e', '#7db9f7', '#ffd700']
-            });
-
-            if (Date.now() < end) {
-                requestAnimationFrame(frame);
-            }
-        }());
+        launchConfetti(0.5, 0.8);
     }
 });
 
@@ -1380,9 +1505,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnNext.textContent = i === steps.length - 1 ? 'Hiểu rồi!' : 'Tiếp theo';
 
         place();
-        card.classList.remove('tour-card-in');
-        void card.offsetWidth; // Reflow để thẻ bật lại từ đầu ở mỗi bước
-        card.classList.add('tour-card-in');
+        restartClass(card, 'tour-card-in');
     }
 
     function done() {

@@ -10,7 +10,7 @@
 
    Sửa code xong nhớ đổi CACHE_NAME (v3 -> v4...) để máy user xoá cache cũ.
    ==================================================== */
-const CACHE_NAME = 'tinhdiemhe4-v25';
+const CACHE_NAME = 'tinhdiemhe4-v26';
 
 // File của mình: luôn tải sẵn để offline vẫn mở được
 const SHELL = [
@@ -23,13 +23,14 @@ const SHELL = [
     'assets/logo.webp',
     'assets/logo-192.png',
     'assets/background.webp',
-    'assets/girl_smile.webp',
-    'assets/girl_thumbsup.webp'
+    'assets/mascot_idle.webp',
+    'assets/mascot_celebrate.webp',
+    'assets/mascot_cheer.webp'
 ];
 
 // File ngoài (font, icon, thư viện QR): tải sẵn nếu được, lỗi cũng không sao
 const CDN = [
-    'https://fonts.googleapis.com/css2?family=Fredoka:wght@300..700&family=Paytone+One&family=Quicksand:wght@400;500;600;700&family=Tapestry&display=swap',
+    'https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Paytone+One&family=Quicksand:wght@500;600;700&family=Tapestry&display=swap',
     'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js'
 ];
 
@@ -61,6 +62,7 @@ self.addEventListener('activate', (event) => {
 });
 
 function luuVaoCache(req, res) {
+    if (!res || (res.type !== 'opaque' && !res.ok)) return res;
     const copy = res.clone();
     caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
     return res;
